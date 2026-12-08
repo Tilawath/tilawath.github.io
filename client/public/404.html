@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Al-Mushaf — Editorial Quran Audio Player</title>
+    <script>
+      (function () {
+        var path = window.location.pathname;
+        var hash = window.location.hash || '';
+        if (!hash && /\/admin\/?$/i.test(path)) {
+          var base = path.replace(/\/admin\/?$/i, '/');
+          window.location.replace(base + '#/admin');
+        } else {
+          var root = path.replace(/\/[^/]*$/, '/');
+          window.location.replace(root + (hash || '#/'));
+        }
+      })();
+    </script>
+  </head>
+  <body></body>
+</html>

@@ -1,0 +1,151 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --accent-color: #0F5132;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #F7F5F0;
+    color: #141414;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  body {
+    background-color: #F7F5F0;
+    color: #141414;
+    margin: 0;
+    overflow-x: hidden;
+  }
+}
+
+/* Frosted-Glass Surfaces */
+.glass-player-card {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.52) 55%,
+    color-mix(in srgb, var(--accent-color) 7%, rgba(255, 255, 255, 0.56)) 100%
+  );
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(20, 20, 20, 0.04),
+    0 24px 54px -20px rgba(20, 20, 20, 0.14),
+    0 8px 24px -10px color-mix(in srgb, var(--accent-color) 16%, transparent);
+}
+
+.glass-surah-box {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.68) 0%,
+    rgba(255, 255, 255, 0.54) 100%
+  );
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 20px 46px -22px rgba(20, 20, 20, 0.12);
+}
+
+.glass-popover {
+  background: rgba(252, 250, 246, 0.96);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 28px 60px -15px rgba(20, 20, 20, 0.22),
+    0 4px 16px -4px rgba(20, 20, 20, 0.08);
+}
+
+/* Butter-Smooth Minimalist Scrollbar */
+.editorial-scroll {
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--accent-color) 32%, rgba(20, 20, 20, 0.15)) transparent;
+}
+
+.editorial-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.editorial-scroll::-webkit-scrollbar-track {
+  background: transparent;
+  margin-block: 10px;
+}
+
+.editorial-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--accent-color) 28%, rgba(20, 20, 20, 0.18));
+  border-radius: 9999px;
+  transition: background-color 200ms ease;
+}
+
+.editorial-scroll::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--accent-color) 62%, rgba(20, 20, 20, 0.28));
+}
+
+/* Equalizer Animation */
+@keyframes eq-bounce {
+  0%, 100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.eq-bar {
+  transform-origin: bottom;
+  animation: eq-bounce 1.05s ease-in-out infinite;
+}
+
+.eq-bar-1 {
+  animation-delay: 0ms;
+  animation-duration: 0.92s;
+}
+.eq-bar-2 {
+  animation-delay: 180ms;
+  animation-duration: 0.78s;
+}
+.eq-bar-3 {
+  animation-delay: 320ms;
+  animation-duration: 1.08s;
+}
+.eq-bar-4 {
+  animation-delay: 90ms;
+  animation-duration: 0.85s;
+}
+
+/* Subtle Mushaf book perspective shadow */
+.mushaf-shadow {
+  box-shadow:
+    -14px 24px 44px -14px rgba(14, 48, 30, 0.28),
+    -4px 10px 20px -8px rgba(20, 20, 20, 0.16),
+    0 2px 6px rgba(20, 20, 20, 0.08);
+}
+
+/* Custom accent range slider fallback styling */
+.accent-glow {
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--accent-color) 22%, transparent),
+    0 0 14px 2px color-mix(in srgb, var(--accent-color) 55%, transparent);
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
