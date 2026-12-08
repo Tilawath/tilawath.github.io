@@ -8,6 +8,7 @@ import {
   Repeat,
   MoreVertical,
   Loader2,
+  PictureInPicture2,
 } from 'lucide-react';
 import { Reciter, RepeatMode, Surah } from '../types';
 import { padSurah2 } from '../utils/formatTime';
@@ -27,6 +28,9 @@ interface AudioPlayerCardProps {
   accentColor: string;
   error: string | null;
   notice: string | null;
+  canPopOutMiniPlayer: boolean;
+  isMiniPlayerOpen: boolean;
+  canPromptInstall: boolean;
   onTogglePlayPause: () => void;
   onSeekTo: (seconds: number) => void;
   onPreviousSurah: () => void;
@@ -36,6 +40,8 @@ interface AudioPlayerCardProps {
   onSelectReciter: (id: string) => void;
   onSelectAccentColor: (hex: string) => void;
   onDismissNotice: () => void;
+  onToggleMiniPlayer: () => void;
+  onPromptInstall: () => void;
 }
 
 export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
@@ -51,6 +57,9 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
   accentColor,
   error,
   notice,
+  canPopOutMiniPlayer,
+  isMiniPlayerOpen,
+  canPromptInstall,
   onTogglePlayPause,
   onSeekTo,
   onPreviousSurah,
@@ -60,6 +69,8 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
   onSelectReciter,
   onSelectAccentColor,
   onDismissNotice,
+  onToggleMiniPlayer,
+  onPromptInstall,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -314,6 +325,24 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
                 )}
               </button>
 
+              {/* Floating Mini-Player Pop-out (Desktop Chrome/Edge) */}
+              {canPopOutMiniPlayer && (
+                <button
+                  type="button"
+                  onClick={onToggleMiniPlayer}
+                  title={isMiniPlayerOpen ? 'Close Floating Mini Player' : 'Open Floating Mini Player'}
+                  aria-label={isMiniPlayerOpen ? 'Close Floating Mini Player' : 'Open Floating Mini Player'}
+                  className={`p-2 rounded-full transition-all duration-150 hover:bg-white/65 ${
+                    isMiniPlayerOpen
+                      ? 'bg-white/80 shadow-sm'
+                      : 'text-[#141414]/55 hover:text-[#141414]'
+                  }`}
+                  style={isMiniPlayerOpen ? { color: 'var(--accent-color)' } : undefined}
+                >
+                  <PictureInPicture2 className="w-[17px] h-[17px]" />
+                </button>
+              )}
+
               {/* Three-Dot (⋮) Options Menu Button */}
               <button
                 type="button"
@@ -340,6 +369,11 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
                 onSelectReciter={onSelectReciter}
                 accentColor={accentColor}
                 onSelectAccentColor={onSelectAccentColor}
+                canPopOutMiniPlayer={canPopOutMiniPlayer}
+                isMiniPlayerOpen={isMiniPlayerOpen}
+                onToggleMiniPlayer={onToggleMiniPlayer}
+                canPromptInstall={canPromptInstall}
+                onPromptInstall={onPromptInstall}
               />
             </div>
           </div>

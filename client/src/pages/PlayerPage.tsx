@@ -1,17 +1,28 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { Lock } from 'lucide-react';
 import { getSurahByNumber } from '../data/surahs';
 import { useAccentColor } from '../hooks/useAccentColor';
 import { useReciters } from '../hooks/useReciters';
 import { useQuranAudio } from '../hooks/useQuranAudio';
+import { useDocumentPiP } from '../hooks/useDocumentPiP';
+import { usePwaInstall } from '../hooks/usePwaInstall';
 import { MushafVisual } from '../components/MushafVisual';
 import { AudioPlayerCard } from '../components/AudioPlayerCard';
 import { SurahListBox } from '../components/SurahListBox';
+import { FloatingMiniPlayer } from '../components/FloatingMiniPlayer';
 
 export const PlayerPage: React.FC = () => {
   const { accentColor, setAccentColor } = useAccentColor();
   const { reciters, defaultReciterId, coverImageUrl } = useReciters();
+  const {
+    isSupported: canPopOutMiniPlayer,
+    isOpen: isMiniPlayerOpen,
+    mountNode: pipMountNode,
+    toggleMiniPlayer,
+  } = useDocumentPiP(accentColor);
+  const { canPromptInstall, promptInstall } = usePwaInstall();
 
   const {
     currentReciter,
@@ -33,7 +44,7 @@ export const PlayerPage: React.FC = () => {
     toggleShuffle,
     cycleRepeatMode,
     clearNotice,
-  } = useQuranAudio({ reciters, defaultReciterId });
+  } = useQuranAudio({ reciters, defaultReciterId, coverImageUrl });
 
   const currentSurah = getSurahByNumber(currentSurahNumber);
 
@@ -94,6 +105,9 @@ export const PlayerPage: React.FC = () => {
               accentColor={accentColor}
               error={error}
               notice={notice}
+              canPopOutMiniPlayer={canPopOutMiniPlayer}
+              isMiniPlayerOpen={isMiniPlayerOpen}
+              canPromptInstall={canPromptInstall}
               onTogglePlayPause={togglePlayPause}
               onSeekTo={seekTo}
               onPreviousSurah={playPreviousSurah}
@@ -103,6 +117,8 @@ export const PlayerPage: React.FC = () => {
               onSelectReciter={selectReciter}
               onSelectAccentColor={setAccentColor}
               onDismissNotice={clearNotice}
+              onToggleMiniPlayer={toggleMiniPlayer}
+              onPromptInstall={promptInstall}
             />
 
             <SurahListBox
@@ -124,6 +140,30 @@ export const PlayerPage: React.FC = () => {
       >
         <Lock className="w-3.5 h-3.5" />
       </Link>
+
+      {/* Always-on-top Floating Mini Player outside Browser (Desktop PiP Portal) */}
+      {isMiniPlayerOpen &&
+        pipMountNode &&
+        createPortal(
+          <FloatingMiniPlayer
+            surah={currentSurah}
+            reciter={currentReciter}
+            coverImageUrl={coverImageUrl}
+            isPlaying={isPlaying}
+            isBuffering={isBuffering}
+            currentTime={currentTime}
+            duration={duration}
+            shuffle={shuffle}
+            repeatMode={repeatMode}
+            onTogglePlayPause={togglePlayPause}
+            onSeekTo={seekTo}
+            onPreviousSurah={playPreviousSurah}
+            onNextSurah={playNextSurah}
+            onToggleShuffle={toggleShuffle}
+            onCycleRepeat={cycleRepeatMode}
+          />,
+          pipMountNode
+        )}
     </div>
   );
 };

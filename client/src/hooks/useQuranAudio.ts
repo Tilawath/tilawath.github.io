@@ -1,14 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Reciter, RepeatMode } from '../types';
 import { buildSurahAudioUrl } from '../utils/audioUrl';
+import { padSurah2 } from '../utils/formatTime';
+import { getSurahByNumber } from '../data/surahs';
 import { RECITER_STORAGE_KEY, SURAH_STORAGE_KEY } from '../data/themeSwatches';
 
 interface UseQuranAudioOptions {
   reciters: Reciter[];
   defaultReciterId: string;
+  coverImageUrl?: string | null;
 }
 
-export function useQuranAudio({ reciters, defaultReciterId }: UseQuranAudioOptions) {
+export function useQuranAudio({
+  reciters,
+  defaultReciterId,
+  coverImageUrl,
+}: UseQuranAudioOptions) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const shouldAutoPlayRef = useRef(false);
   const remainingRepeatsRef = useRef(0);
@@ -383,6 +390,173 @@ export function useQuranAudio({ reciters, defaultReciterId }: UseQuranAudioOptio
       });
     }
   }, [audioUrl]);
+
+  // Keep latest callbacks in refs for Media Session hardware/notification/lock-screen controls
+  const togglePlayPauseRef = useRef(togglePlayPause);
+  togglePlayPauseRef.current = togglePlayPause;
+  const playPrevRef = useRef(playPreviousSurah);
+  playPrevRef.current = playPreviousSurah;
+  const seekToRef = useRef(seekTo);
+  seekToRef.current = seekTo;
+  const lastMediaPosSyncRef = useRef(0);
+
+  const syncMediaPositionState = useCallback((force = false) => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    if (typeof navigator.mediaSession.setPositionState !== 'function') return;
+    const audio = audioRef.current;
+    if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+
+    const now = performance.now();
+    if (!force && now - lastMediaPosSyncRef.current < 900) return;
+    lastMediaPosSyncRef.current = now;
+
+    try {
+      navigator.mediaSession.setPositionState({
+        duration: audio.duration,
+        playbackRate: audio.playbackRate || 1,
+        position: Math.min(audio.duration, Math.max(0, audio.currentTime || 0)),
+      });
+    } catch {
+      // Ignore browsers that reject setPositionState before readyState
+    }
+  }, []);
+
+  // Update Media Session metadata (Android notification shade, iOS Lock Screen, Desktop media controls)
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    if (typeof MediaMetadata === 'undefined') return;
+
+    const surah = getSurahByNumber(currentSurahNumber);
+    const reciterName = currentReciter?.name || 'Saad Al Ghamdi';
+
+    const icon192 = new URL(`${import.meta.env.BASE_URL}assets/icon-192.png`, window.location.href).href;
+    const icon512 = new URL(`${import.meta.env.BASE_URL}assets/icon-512.png`, window.location.href).href;
+
+    const artwork: MediaImage[] = [
+      { src: icon192, sizes: '192x192', type: 'image/png' },
+      { src: icon512, sizes: '512x512', type: 'image/png' },
+    ];
+
+    // If an external/hosted HTTP cover image is active, include it as well (skip large inline data URLs for OS IPC safety)
+    if (coverImageUrl && !coverImageUrl.startsWith('data:')) {
+      try {
+        const resolved = new URL(coverImageUrl, window.location.href).href;
+        artwork.unshift({ src: resolved, sizes: '512x512' });
+      } catch {
+        // Keep square icons
+      }
+    }
+
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: `${padSurah2(surah.number)} · ${surah.nameEn} (${surah.nameAr})`,
+      artist: reciterName,
+      album: `Al-Mushaf · ${surah.revelationType} · ${surah.ayahCount} Ayahs`,
+      artwork,
+    });
+  }, [currentSurahNumber, currentReciter, coverImageUrl]);
+
+  // Sync playback state & position scrubber on lock screen / notification panel
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+    syncMediaPositionState(true);
+  }, [isPlaying, duration, syncMediaPositionState]);
+
+  useEffect(() => {
+    if (isPlaying) {
+      syncMediaPositionState(false);
+    }
+  }, [currentTime, isPlaying, syncMediaPositionState]);
+
+  // Register Media Session action handlers
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+
+    const safeSetHandler = (
+      action: MediaSessionAction,
+      handler: MediaSessionActionHandler | null
+    ) => {
+      try {
+        ms.setActionHandler(action, handler);
+      } catch {
+        // Unsupported MediaSessionAction in this browser
+      }
+    };
+
+    safeSetHandler('play', () => {
+      const audio = audioRef.current;
+      if (audio?.paused) {
+        audio.play().catch(() => {});
+      } else {
+        togglePlayPauseRef.current();
+      }
+      syncMediaPositionState(true);
+    });
+
+    safeSetHandler('pause', () => {
+      const audio = audioRef.current;
+      if (audio && !audio.paused) {
+        audio.pause();
+      }
+      syncMediaPositionState(true);
+    });
+
+    safeSetHandler('previoustrack', () => {
+      playPrevRef.current();
+    });
+
+    safeSetHandler('nexttrack', () => {
+      playNextRef.current(true);
+    });
+
+    safeSetHandler('seekbackward', (details) => {
+      const audio = audioRef.current;
+      if (!audio) return;
+      const offset = details.seekOffset || 10;
+      seekToRef.current(Math.max(0, (audio.currentTime || 0) - offset));
+      syncMediaPositionState(true);
+    });
+
+    safeSetHandler('seekforward', (details) => {
+      const audio = audioRef.current;
+      if (!audio) return;
+      const offset = details.seekOffset || 10;
+      const maxDur = Number.isFinite(audio.duration) ? audio.duration : Infinity;
+      seekToRef.current(Math.min(maxDur, (audio.currentTime || 0) + offset));
+      syncMediaPositionState(true);
+    });
+
+    safeSetHandler('seekto', (details) => {
+      if (typeof details.seekTime === 'number') {
+        seekToRef.current(details.seekTime);
+        syncMediaPositionState(true);
+      }
+    });
+
+    safeSetHandler('stop', () => {
+      const audio = audioRef.current;
+      if (audio) {
+        audio.pause();
+        seekToRef.current(0);
+      }
+      syncMediaPositionState(true);
+    });
+
+    return () => {
+      const actions: MediaSessionAction[] = [
+        'play',
+        'pause',
+        'previoustrack',
+        'nexttrack',
+        'seekbackward',
+        'seekforward',
+        'seekto',
+        'stop',
+      ];
+      actions.forEach((act) => safeSetHandler(act, null));
+    };
+  }, [syncMediaPositionState]);
 
   return {
     currentReciter,

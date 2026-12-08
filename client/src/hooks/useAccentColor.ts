@@ -14,6 +14,10 @@ export function useAccentColor() {
   useEffect(() => {
     document.documentElement.style.setProperty('--accent-color', accentColor);
     localStorage.setItem(ACCENT_STORAGE_KEY, accentColor);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', accentColor);
+    }
   }, [accentColor]);
 
   const setAccentColor = useCallback((hex: string) => {
