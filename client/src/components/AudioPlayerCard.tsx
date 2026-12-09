@@ -9,6 +9,8 @@ import {
   MoreVertical,
   Loader2,
   PictureInPicture2,
+  Share2,
+  Check,
 } from 'lucide-react';
 import { Reciter, RepeatMode, Surah } from '../types';
 import { padSurah2 } from '../utils/formatTime';
@@ -31,6 +33,7 @@ interface AudioPlayerCardProps {
   canPopOutMiniPlayer: boolean;
   isMiniPlayerOpen: boolean;
   canPromptInstall: boolean;
+  shareCopied: boolean;
   onTogglePlayPause: () => void;
   onSeekTo: (seconds: number) => void;
   onPreviousSurah: () => void;
@@ -42,6 +45,7 @@ interface AudioPlayerCardProps {
   onDismissNotice: () => void;
   onToggleMiniPlayer: () => void;
   onPromptInstall: () => void;
+  onShareSurah: () => void;
 }
 
 export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
@@ -60,6 +64,7 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
   canPopOutMiniPlayer,
   isMiniPlayerOpen,
   canPromptInstall,
+  shareCopied,
   onTogglePlayPause,
   onSeekTo,
   onPreviousSurah,
@@ -71,6 +76,7 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
   onDismissNotice,
   onToggleMiniPlayer,
   onPromptInstall,
+  onShareSurah,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -148,7 +154,7 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
 
           {/* Middle line: Bold, uppercase, large Current Surah Name */}
           <h1
-            className="mt-1.5 text-2xl sm:text-[28px] lg:text-[31px] font-extrabold uppercase tracking-[-0.02em] leading-[1.08] text-[#141414] truncate"
+            className="mt-1.5 text-2xl sm:text-[26px] lg:text-[27px] xl:text-[29px] font-extrabold uppercase tracking-[-0.02em] leading-[1.12] text-[#141414] break-words"
             title={surah.nameEn}
           >
             {surah.nameEn}
@@ -179,7 +185,7 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
         </div>
 
         {/* Right Side: Waveform, Scrubber & Transport Controls */}
-        <div className="md:col-span-7 flex flex-col gap-3.5">
+        <div className="md:col-span-7 flex flex-col gap-3.5 min-w-0">
           {/* Top: Live/Animated Vertical-Bar Audio Waveform Visualizer */}
           <WaveformVisualizer
             surahNumber={surah.number}
@@ -239,7 +245,7 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
               aria-pressed={shuffle}
               title={shuffle ? 'Shuffle: On' : 'Shuffle: Off'}
               aria-label={shuffle ? 'Disable shuffle' : 'Enable shuffle'}
-              className={`relative p-2 rounded-full transition-all duration-150 hover:bg-white/65 ${
+              className={`relative p-1.5 sm:p-2 rounded-full transition-all duration-150 hover:bg-white/65 ${
                 shuffle ? 'bg-white/75 shadow-sm' : 'text-[#141414]/55 hover:text-[#141414]'
               }`}
               style={shuffle ? { color: 'var(--accent-color)' } : undefined}
@@ -254,14 +260,14 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
             </button>
 
             {/* Center Transport Cluster */}
-            <div className="flex items-center gap-2 sm:gap-4">
+            <div className="flex items-center gap-1 sm:gap-2 xl:gap-3">
               {/* Previous Surah */}
               <button
                 type="button"
                 onClick={onPreviousSurah}
                 title="Previous Surah"
                 aria-label="Previous Surah"
-                className="p-2.5 rounded-full text-[#141414]/75 hover:text-[#141414] hover:bg-white/65 transition-all active:scale-95"
+                className="p-2 rounded-full text-[#141414]/75 hover:text-[#141414] hover:bg-white/65 transition-all active:scale-95"
               >
                 <SkipBack className="w-[18px] h-[18px] sm:w-5 sm:h-5 fill-current" />
               </button>
@@ -271,7 +277,7 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
                 type="button"
                 onClick={onTogglePlayPause}
                 aria-label={isPlaying ? 'Pause' : 'Play'}
-                className="relative w-12 h-12 sm:w-[52px] sm:h-[52px] rounded-full text-white flex items-center justify-center shadow-lg hover:scale-105 active:scale-95 transition-transform duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+                className="relative w-12 h-12 sm:w-[50px] sm:h-[50px] rounded-full text-white flex items-center justify-center shadow-lg hover:scale-105 active:scale-95 transition-transform duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
                 style={{
                   backgroundColor: 'var(--accent-color)',
                   boxShadow:
@@ -293,21 +299,21 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
                 onClick={onNextSurah}
                 title="Next Surah"
                 aria-label="Next Surah"
-                className="p-2.5 rounded-full text-[#141414]/75 hover:text-[#141414] hover:bg-white/65 transition-all active:scale-95"
+                className="p-2 rounded-full text-[#141414]/75 hover:text-[#141414] hover:bg-white/65 transition-all active:scale-95"
               >
                 <SkipForward className="w-[18px] h-[18px] sm:w-5 sm:h-5 fill-current" />
               </button>
             </div>
 
-            {/* Right Utility Cluster: Repeat + Three-Dot Menu */}
-            <div className="flex items-center gap-1 sm:gap-1.5 relative">
+            {/* Right Utility Cluster: Repeat + Share + Mini Player + Three-Dot Menu */}
+            <div className="flex items-center gap-0.5 sm:gap-1 relative">
               {/* 4-State Repeat Button */}
               <button
                 type="button"
                 onClick={onCycleRepeat}
                 title={repeatLabel}
                 aria-label={repeatLabel}
-                className={`relative p-2 rounded-full transition-all duration-150 hover:bg-white/65 ${
+                className={`relative p-1.5 sm:p-2 rounded-full transition-all duration-150 hover:bg-white/65 ${
                   repeatMode !== 'off'
                     ? 'bg-white/75 shadow-sm'
                     : 'text-[#141414]/55 hover:text-[#141414]'
@@ -325,6 +331,26 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
                 )}
               </button>
 
+              {/* Minimal Share Link Button */}
+              <button
+                type="button"
+                onClick={onShareSurah}
+                title="Share Surah link"
+                aria-label="Share Surah link"
+                className={`p-1.5 sm:p-2 rounded-full transition-all duration-150 hover:bg-white/65 ${
+                  shareCopied
+                    ? 'bg-white/80 shadow-sm'
+                    : 'text-[#141414]/55 hover:text-[#141414]'
+                }`}
+                style={shareCopied ? { color: 'var(--accent-color)' } : undefined}
+              >
+                {shareCopied ? (
+                  <Check className="w-4 h-4 sm:w-[17px] sm:h-[17px]" />
+                ) : (
+                  <Share2 className="w-4 h-4 sm:w-[17px] sm:h-[17px]" />
+                )}
+              </button>
+
               {/* Floating Mini-Player Pop-out (Desktop Chrome/Edge) */}
               {canPopOutMiniPlayer && (
                 <button
@@ -332,14 +358,14 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
                   onClick={onToggleMiniPlayer}
                   title={isMiniPlayerOpen ? 'Close Floating Mini Player' : 'Open Floating Mini Player'}
                   aria-label={isMiniPlayerOpen ? 'Close Floating Mini Player' : 'Open Floating Mini Player'}
-                  className={`p-2 rounded-full transition-all duration-150 hover:bg-white/65 ${
+                  className={`p-1.5 sm:p-2 rounded-full transition-all duration-150 hover:bg-white/65 ${
                     isMiniPlayerOpen
                       ? 'bg-white/80 shadow-sm'
                       : 'text-[#141414]/55 hover:text-[#141414]'
                   }`}
                   style={isMiniPlayerOpen ? { color: 'var(--accent-color)' } : undefined}
                 >
-                  <PictureInPicture2 className="w-[17px] h-[17px]" />
+                  <PictureInPicture2 className="w-4 h-4 sm:w-[17px] sm:h-[17px]" />
                 </button>
               )}
 
@@ -352,7 +378,7 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
                 aria-haspopup="dialog"
                 title="Reciter & Theme Options"
                 aria-label="Reciter and theme options"
-                className={`p-2 rounded-full transition-all duration-150 hover:bg-white/65 ${
+                className={`p-1.5 sm:p-2 rounded-full transition-all duration-150 hover:bg-white/65 ${
                   menuOpen
                     ? 'bg-white/85 text-[#141414] shadow-sm'
                     : 'text-[#141414]/65 hover:text-[#141414]'

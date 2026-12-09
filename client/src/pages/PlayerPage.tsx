@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { Lock } from 'lucide-react';
+import { Check, Lock } from 'lucide-react';
 import { getSurahByNumber } from '../data/surahs';
 import { useAccentColor } from '../hooks/useAccentColor';
 import { useReciters } from '../hooks/useReciters';
@@ -47,6 +47,71 @@ export const PlayerPage: React.FC = () => {
   } = useQuranAudio({ reciters, defaultReciterId, coverImageUrl });
 
   const currentSurah = getSurahByNumber(currentSurahNumber);
+  const [shareCopied, setShareCopied] = useState(false);
+  const shareTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (shareTimerRef.current) {
+        window.clearTimeout(shareTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showCopiedToast = useCallback(() => {
+    setShareCopied(true);
+    if (shareTimerRef.current) {
+      window.clearTimeout(shareTimerRef.current);
+    }
+    shareTimerRef.current = window.setTimeout(() => {
+      setShareCopied(false);
+    }, 2400);
+  }, []);
+
+  const handleShareSurah = useCallback(async () => {
+    const shareUrlObj = new URL(window.location.href);
+    shareUrlObj.search = '';
+    shareUrlObj.hash = '';
+    shareUrlObj.searchParams.set('surah', String(currentSurah.number));
+    if (currentReciter && currentReciter.id !== defaultReciterId) {
+      shareUrlObj.searchParams.set('reciter', currentReciter.id);
+    }
+    const shareUrl = shareUrlObj.toString();
+
+    const reciterLabel = currentReciter?.name || 'Saad Al Ghamdi';
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `Surah ${currentSurah.nameEn} — Al-Mushaf`,
+          text: `Listen to Surah ${currentSurah.nameEn} (${currentSurah.nameAr}) recited by ${reciterLabel}`,
+          url: shareUrl,
+        });
+        return;
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') {
+          return;
+        }
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      showCopiedToast();
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = shareUrl;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showCopiedToast();
+      } finally {
+        document.body.removeChild(textarea);
+      }
+    }
+  }, [currentSurah, currentReciter, defaultReciterId, showCopiedToast]);
 
   return (
     <div className="relative min-h-screen bg-[#F7F5F0] text-[#141414] overflow-x-hidden">
@@ -108,6 +173,7 @@ export const PlayerPage: React.FC = () => {
               canPopOutMiniPlayer={canPopOutMiniPlayer}
               isMiniPlayerOpen={isMiniPlayerOpen}
               canPromptInstall={canPromptInstall}
+              shareCopied={shareCopied}
               onTogglePlayPause={togglePlayPause}
               onSeekTo={seekTo}
               onPreviousSurah={playPreviousSurah}
@@ -119,6 +185,7 @@ export const PlayerPage: React.FC = () => {
               onDismissNotice={clearNotice}
               onToggleMiniPlayer={toggleMiniPlayer}
               onPromptInstall={promptInstall}
+              onShareSurah={handleShareSurah}
             />
 
             <SurahListBox
@@ -130,6 +197,23 @@ export const PlayerPage: React.FC = () => {
           </div>
         </main>
       </div>
+
+      {/* Subtle Share Link Copied Toast */}
+      {shareCopied && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#141414] text-[#F7F5F0] text-xs font-medium shadow-lg flex items-center gap-2 animate-[fadeIn_140ms_ease-out]"
+        >
+          <span
+            className="w-4 h-4 rounded-full flex items-center justify-center text-white"
+            style={{ backgroundColor: 'var(--accent-color)' }}
+          >
+            <Check className="w-2.5 h-2.5 stroke-[3]" />
+          </span>
+          <span>Link copied</span>
+        </div>
+      )}
 
       {/* Discreet Small Round Admin Login Button at Bottom */}
       <Link

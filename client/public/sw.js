@@ -1,19 +1,30 @@
-const CACHE_NAME = 'al-mushaf-shell-v1';
+const CACHE_NAME = 'al-mushaf-shell-v2';
+
+const PRECACHE_ASSETS = [
+  './',
+  './index.html',
+  './manifest.json',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      cache.addAll(['./', './index.html', './manifest.webmanifest', './assets/icon-192.png'])
-    ).catch(() => {})
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(PRECACHE_ASSETS))
+      .catch(() => {})
   );
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))
+      )
   );
   self.clients.claim();
 });
@@ -21,23 +32,59 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
+  if (req.headers.has('range')) return;
 
   const url = new URL(req.url);
-  // Never intercept cross-origin audio streams, API endpoints, or uploaded media
-  if (url.origin !== self.location.origin) return;
-  if (url.pathname.includes('/api/') || url.pathname.includes('/uploads/') || url.pathname.endsWith('.mp3')) {
+
+  // Bypass cache for all external origins (e.g. mp3quran.net audio streams & Google Fonts CDN)
+  if (url.origin !== self.location.origin) {
     return;
   }
 
+  // Bypass cache for audio files, API endpoints, and uploaded media
+  if (
+    req.destination === 'audio' ||
+    url.pathname.endsWith('.mp3') ||
+    url.pathname.includes('/api/') ||
+    url.pathname.includes('/uploads/')
+  ) {
+    return;
+  }
+
+  // Network-first for navigation / HTML / site-config so updates land quickly, with offline cache fallback
+  if (
+    req.mode === 'navigate' ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('site-config.json')
+  ) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html')))
+    );
+    return;
+  }
+
+  // Cache-first with background refresh for static JS/CSS/icons/artwork
   event.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res && res.status === 200) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
-        }
-        return res;
-      })
-      .catch(() => caches.match(req))
+    caches.match(req).then((cached) => {
+      const networkFetch = fetch(req)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => cached);
+
+      return cached || networkFetch;
+    })
   );
 });

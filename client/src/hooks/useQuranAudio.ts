@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Reciter, RepeatMode } from '../types';
 import { buildSurahAudioUrl } from '../utils/audioUrl';
-import { padSurah2 } from '../utils/formatTime';
 import { getSurahByNumber } from '../data/surahs';
 import { RECITER_STORAGE_KEY, SURAH_STORAGE_KEY } from '../data/themeSwatches';
 
@@ -9,6 +8,26 @@ interface UseQuranAudioOptions {
   reciters: Reciter[];
   defaultReciterId: string;
   coverImageUrl?: string | null;
+}
+
+function getInitialQueryParams(): URLSearchParams {
+  if (typeof window === 'undefined') return new URLSearchParams();
+  if (window.location.search) {
+    return new URLSearchParams(window.location.search);
+  }
+  const hashQueryIdx = window.location.hash.indexOf('?');
+  if (hashQueryIdx !== -1) {
+    return new URLSearchParams(window.location.hash.slice(hashQueryIdx + 1));
+  }
+  return new URLSearchParams();
+}
+
+function slugifyName(value: string): string {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }
 
 export function useQuranAudio({
@@ -21,14 +40,51 @@ export function useQuranAudio({
   const remainingRepeatsRef = useRef(0);
   const shuffleHistoryRef = useRef<number[]>([]);
 
+  const initialQueryRef = useRef<{ surah: number | null; reciter: string | null } | null>(null);
+  if (initialQueryRef.current === null) {
+    const params = getInitialQueryParams();
+    const rawSurah = params.get('surah');
+    const parsedSurah = rawSurah ? Number.parseInt(rawSurah, 10) : NaN;
+    initialQueryRef.current = {
+      surah:
+        Number.isInteger(parsedSurah) && parsedSurah >= 1 && parsedSurah <= 114
+          ? parsedSurah
+          : null,
+      reciter: params.get('reciter')?.trim() || null,
+    };
+  }
+  const pendingUrlReciterRef = useRef<string | null>(initialQueryRef.current.reciter);
+  const hasMountedSurahSyncRef = useRef(false);
+
   const [selectedReciterId, setSelectedReciterId] = useState<string>(() => {
     return localStorage.getItem(RECITER_STORAGE_KEY) || '';
   });
 
   const [currentSurahNumber, setCurrentSurahNumber] = useState<number>(() => {
+    if (initialQueryRef.current?.surah) {
+      return initialQueryRef.current.surah;
+    }
     const saved = Number.parseInt(localStorage.getItem(SURAH_STORAGE_KEY) || '1', 10);
     return Number.isInteger(saved) && saved >= 1 && saved <= 114 ? saved : 1;
   });
+
+  // Apply optional ?reciter= query parameter once reciters finish loading
+  useEffect(() => {
+    const requested = pendingUrlReciterRef.current;
+    if (!requested || reciters.length === 0) return;
+
+    const normalized = requested.toLowerCase();
+    const match = reciters.find(
+      (r) =>
+        r.id.toLowerCase() === normalized ||
+        r.name.toLowerCase() === normalized ||
+        slugifyName(r.name) === slugifyName(requested)
+    );
+    pendingUrlReciterRef.current = null;
+    if (match) {
+      setSelectedReciterId(match.id);
+    }
+  }, [reciters]);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
@@ -54,10 +110,26 @@ export function useQuranAudio({
     return buildSurahAudioUrl(currentReciter, currentSurahNumber);
   }, [currentReciter, currentSurahNumber]);
 
-  // Persist selected Surah
+  // Persist selected Surah and update URL cleanly without reloading
   useEffect(() => {
     localStorage.setItem(SURAH_STORAGE_KEY, String(currentSurahNumber));
-  }, [currentSurahNumber]);
+
+    if (typeof window === 'undefined') return;
+    if (!hasMountedSurahSyncRef.current) {
+      hasMountedSurahSyncRef.current = true;
+      // Preserve clean bare URL on initial visit unless ?surah= was provided
+      if (!initialQueryRef.current?.surah) return;
+    }
+
+    const url = new URL(window.location.href);
+    url.searchParams.set('surah', String(currentSurahNumber));
+    if (selectedReciterId && selectedReciterId !== defaultReciterId) {
+      url.searchParams.set('reciter', selectedReciterId);
+    } else if (!initialQueryRef.current?.reciter) {
+      url.searchParams.delete('reciter');
+    }
+    window.history.replaceState(null, '', url.toString());
+  }, [currentSurahNumber, selectedReciterId, defaultReciterId]);
 
   // Reset repeat count helper
   const resetRemainingRepeats = useCallback((mode: RepeatMode) => {
@@ -429,8 +501,8 @@ export function useQuranAudio({
     const surah = getSurahByNumber(currentSurahNumber);
     const reciterName = currentReciter?.name || 'Saad Al Ghamdi';
 
-    const icon192 = new URL(`${import.meta.env.BASE_URL}assets/icon-192.png`, window.location.href).href;
-    const icon512 = new URL(`${import.meta.env.BASE_URL}assets/icon-512.png`, window.location.href).href;
+    const icon192 = new URL(`${import.meta.env.BASE_URL}icons/icon-192.png`, window.location.href).href;
+    const icon512 = new URL(`${import.meta.env.BASE_URL}icons/icon-512.png`, window.location.href).href;
 
     const artwork: MediaImage[] = [
       { src: icon192, sizes: '192x192', type: 'image/png' },
@@ -448,9 +520,9 @@ export function useQuranAudio({
     }
 
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: `${padSurah2(surah.number)} · ${surah.nameEn} (${surah.nameAr})`,
+      title: `Surah ${surah.nameEn}`,
       artist: reciterName,
-      album: `Al-Mushaf · ${surah.revelationType} · ${surah.ayahCount} Ayahs`,
+      album: 'Al-Mushaf — Editorial Quran Audio',
       artwork,
     });
   }, [currentSurahNumber, currentReciter, coverImageUrl]);

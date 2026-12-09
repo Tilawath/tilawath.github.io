@@ -50,7 +50,7 @@ export const FloatingMiniPlayer: React.FC<FloatingMiniPlayerProps> = ({
   const [isDragging, setIsDragging] = useState(false);
 
   const progressRatio = duration > 0 ? Math.max(0, Math.min(1, currentTime / duration)) : 0;
-  const thumbSrc = coverImageUrl || `${import.meta.env.BASE_URL}assets/icon-192.png`;
+  const thumbSrc = coverImageUrl || `${import.meta.env.BASE_URL}icons/icon-192.png`;
 
   const seekFromClientX = useCallback(
     (clientX: number) => {
