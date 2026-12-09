@@ -1,9 +1,14 @@
-const CACHE_NAME = 'al-mushaf-shell-v2';
+const CACHE_NAME = 'al-mushaf-shell-v3';
 
 const PRECACHE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
+  './logo.png',
+  './logo-mark.png',
+  './favicon.ico',
+  './favicon-32x32.png',
+  './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
 ];

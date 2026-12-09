@@ -131,13 +131,20 @@ export const PlayerPage: React.FC = () => {
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 pt-5 sm:pt-7 lg:pt-8 pb-14 lg:pb-10">
         {/* Editorial Top Masthead */}
         <header className="flex items-center justify-between mb-6 lg:mb-8 pb-4 border-b border-[#141414]/[0.08]">
-          <div className="flex items-baseline gap-3">
-            <span className="font-serif italic text-xl sm:text-2xl font-semibold tracking-tight text-[#141414]">
-              Al-Mushaf
-            </span>
-            <span className="text-[11px] uppercase tracking-[0.22em] text-[#141414]/45 font-medium">
-              Noble Quran Audio Edition
-            </span>
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <img
+              src={`${import.meta.env.BASE_URL}logo-mark.png`}
+              alt="Al-Mushaf Logo"
+              className="w-7 h-7 sm:w-8 sm:h-8 object-contain shrink-0"
+            />
+            <div className="flex items-baseline gap-2 sm:gap-3 flex-wrap">
+              <span className="font-serif italic text-xl sm:text-2xl font-semibold tracking-tight text-[#141414] whitespace-nowrap">
+                Al-Mushaf
+              </span>
+              <span className="text-[10px] sm:text-[11px] uppercase tracking-[0.13em] sm:tracking-[0.22em] text-[#141414]/45 font-medium whitespace-nowrap">
+                Noble Quran Audio Edition
+              </span>
+            </div>
           </div>
         </header>
 

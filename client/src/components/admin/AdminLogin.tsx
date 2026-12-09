@@ -45,11 +45,12 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({ onSuccess }) => {
         </Link>
 
         <div className="flex items-center gap-3 mb-2">
-          <div
-            className="w-10 h-10 rounded-2xl flex items-center justify-center text-white shadow-sm"
-            style={{ backgroundColor: 'var(--accent-color)' }}
-          >
-            <Lock className="w-4 h-4" />
+          <div className="w-11 h-11 rounded-2xl bg-[#FCF7F3] border border-[#141414]/10 flex items-center justify-center shadow-sm p-1.5">
+            <img
+              src={`${import.meta.env.BASE_URL}logo-mark.png`}
+              alt="Al-Mushaf Logo"
+              className="w-full h-full object-contain"
+            />
           </div>
           <div>
             <p className="text-[11px] uppercase tracking-[0.18em] text-[#141414]/50 font-semibold">
