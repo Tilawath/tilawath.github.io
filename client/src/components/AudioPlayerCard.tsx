@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Play,
   Pause,
@@ -11,6 +11,8 @@ import {
   PictureInPicture2,
   Share2,
   Check,
+  Globe,
+  ChevronDown,
 } from 'lucide-react';
 import { AudioMode, Reciter, RepeatMode, Surah, TranslationEdition } from '../types';
 import { padSurah2 } from '../utils/formatTime';
@@ -98,6 +100,10 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
   const optionsTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const progressRatio = duration > 0 ? Math.max(0, Math.min(1, currentTime / duration)) : 0;
+  const languageCount = useMemo(
+    () => new Set(translations.map((t) => t.languageCode.toLowerCase())).size,
+    [translations]
+  );
 
   const seekFromClientX = useCallback(
     (clientX: number) => {
@@ -188,30 +194,42 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
             </span>
           </p>
 
-          {/* Compact Multi-Language Audio Mode Pill */}
-          {effectiveAudioMode !== 'arabic' && currentTranslation && (
-            <button
-              type="button"
-              data-options-trigger="true"
-              onClick={() => setMenuOpen((prev) => !prev)}
-              title="Change audio mode or translation language"
-              className="mt-2 self-start inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide bg-white/75 hover:bg-white border border-[#141414]/[0.1] text-[#141414]/80 transition-colors"
-            >
-              <span
-                className="w-1.5 h-1.5 rounded-full shrink-0"
-                style={{ backgroundColor: 'var(--accent-color)' }}
-              />
-              <span className="font-mono uppercase text-[10px]">
-                {currentTranslation.languageCode}
-              </span>
-              <span className="text-[#141414]/35">•</span>
-              <span>
-                {effectiveAudioMode === 'bilingual'
-                  ? `Arabic + ${currentTranslation.languageName}`
-                  : `${currentTranslation.languageName} Only`}
-              </span>
-            </button>
-          )}
+          {/* Always-visible Audio Mode & Multi-Language Pill */}
+          <button
+            type="button"
+            data-options-trigger="true"
+            onClick={() => setMenuOpen((prev) => !prev)}
+            title="Switch between Arabic recitation and 8 translation languages"
+            aria-label="Audio mode and translation languages"
+            className="mt-2 self-start inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold tracking-wide bg-white/80 hover:bg-white border border-[#141414]/[0.11] text-[#141414]/80 shadow-sm transition-all"
+          >
+            {effectiveAudioMode !== 'arabic' && currentTranslation ? (
+              <>
+                <span
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{ backgroundColor: 'var(--accent-color)' }}
+                />
+                <span className="font-mono uppercase text-[10px]">
+                  {currentTranslation.languageCode}
+                </span>
+                <span className="text-[#141414]/35">•</span>
+                <span>
+                  {effectiveAudioMode === 'bilingual'
+                    ? `Arabic + ${currentTranslation.languageName}`
+                    : `${currentTranslation.languageName} Only`}
+                </span>
+              </>
+            ) : (
+              <>
+                <Globe className="w-3 h-3 shrink-0" style={{ color: 'var(--accent-color)' }} />
+                <span>
+                  Arabic <span className="text-[#141414]/35 mx-0.5">•</span> {languageCount}{' '}
+                  Translations
+                </span>
+              </>
+            )}
+            <ChevronDown className="w-3 h-3 opacity-55 shrink-0" />
+          </button>
 
           {/* Subtle status / error feedback */}
           {(error || notice) && (
@@ -349,8 +367,8 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
               </button>
             </div>
 
-            {/* Right Utility Cluster: Repeat + Share + Mini Player + Three-Dot Menu */}
-            <div className="flex items-center gap-0.5 sm:gap-1 relative">
+            {/* Right Utility Cluster: Repeat + Languages + Share + Mini Player + Three-Dot Menu */}
+            <div className="flex items-center gap-0 sm:gap-0.5 relative">
               {/* 4-State Repeat Button */}
               <button
                 type="button"
@@ -373,6 +391,23 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
                     {repeatBadge}
                   </span>
                 )}
+              </button>
+
+              {/* Quick Translation Language Trigger */}
+              <button
+                type="button"
+                data-options-trigger="true"
+                onClick={() => setMenuOpen((prev) => !prev)}
+                title={`Audio Mode & ${languageCount} Translation Languages`}
+                aria-label="Open audio translation languages"
+                className={`p-1.5 sm:p-2 rounded-full transition-all duration-150 hover:bg-white/65 ${
+                  effectiveAudioMode !== 'arabic'
+                    ? 'bg-white/80 shadow-sm'
+                    : 'text-[#141414]/55 hover:text-[#141414]'
+                }`}
+                style={effectiveAudioMode !== 'arabic' ? { color: 'var(--accent-color)' } : undefined}
+              >
+                <Globe className="w-4 h-4 sm:w-[17px] sm:h-[17px]" />
               </button>
 
               {/* Minimal Share Link Button */}

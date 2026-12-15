@@ -1,7 +1,7 @@
 {
   "name": "Al-Mushaf — Quran Audio Player",
   "short_name": "Al-Mushaf",
-  "description": "Listen to the Holy Quran ad-free while working, studying, or driving. Clean editorial interface with lock-screen controls.",
+  "description": "Listen to the Holy Quran ad-free in Arabic or with multi-language audio translations across 8 languages. Clean editorial interface with lock-screen controls.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
