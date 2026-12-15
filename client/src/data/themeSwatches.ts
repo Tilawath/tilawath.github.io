@@ -14,3 +14,5 @@ export const ACCENT_SWATCHES: AccentSwatch[] = [
 export const ACCENT_STORAGE_KEY = 'quran_player_accent_color';
 export const RECITER_STORAGE_KEY = 'quran_player_selected_reciter';
 export const SURAH_STORAGE_KEY = 'quran_player_selected_surah';
+export const AUDIO_MODE_STORAGE_KEY = 'quran_player_audio_mode';
+export const TRANSLATION_LANG_STORAGE_KEY = 'quran_player_translation_lang';

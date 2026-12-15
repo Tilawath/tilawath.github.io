@@ -12,7 +12,7 @@ import {
   Share2,
   Check,
 } from 'lucide-react';
-import { Reciter, RepeatMode, Surah } from '../types';
+import { AudioMode, Reciter, RepeatMode, Surah, TranslationEdition } from '../types';
 import { padSurah2 } from '../utils/formatTime';
 import { WaveformVisualizer } from './WaveformVisualizer';
 import { OptionsPopover } from './OptionsPopover';
@@ -21,6 +21,11 @@ interface AudioPlayerCardProps {
   surah: Surah;
   reciter: Reciter | null;
   reciters: Reciter[];
+  translations: TranslationEdition[];
+  audioMode: AudioMode;
+  effectiveAudioMode: AudioMode;
+  selectedLanguage: string;
+  currentTranslation: TranslationEdition | null;
   isPlaying: boolean;
   isBuffering: boolean;
   currentTime: number;
@@ -41,6 +46,8 @@ interface AudioPlayerCardProps {
   onToggleShuffle: () => void;
   onCycleRepeat: () => void;
   onSelectReciter: (id: string) => void;
+  onSelectAudioMode: (mode: AudioMode) => void;
+  onSelectTranslationLanguage: (languageCode: string) => void;
   onSelectAccentColor: (hex: string) => void;
   onDismissNotice: () => void;
   onToggleMiniPlayer: () => void;
@@ -52,6 +59,11 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
   surah,
   reciter,
   reciters,
+  translations,
+  audioMode,
+  effectiveAudioMode,
+  selectedLanguage,
+  currentTranslation,
   isPlaying,
   isBuffering,
   currentTime,
@@ -72,6 +84,8 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
   onToggleShuffle,
   onCycleRepeat,
   onSelectReciter,
+  onSelectAudioMode,
+  onSelectTranslationLanguage,
   onSelectAccentColor,
   onDismissNotice,
   onToggleMiniPlayer,
@@ -81,6 +95,7 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const sliderRef = useRef<HTMLDivElement | null>(null);
+  const optionsTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const progressRatio = duration > 0 ? Math.max(0, Math.min(1, currentTime / duration)) : 0;
 
@@ -160,14 +175,43 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
             {surah.nameEn}
           </h1>
 
-          {/* Bottom line: Arabic Surah name & current Reciter Name */}
+          {/* Bottom line: Arabic Surah name & current Reciter or Translator */}
           <p className="mt-2 text-[13px] sm:text-sm font-normal text-[#141414]/70 truncate flex items-center gap-1.5">
             <span className="font-arabic text-base sm:text-[17px] leading-none text-[#141414]/85">
               {surah.nameAr}
             </span>
             <span className="text-[#141414]/35">•</span>
-            <span className="truncate">{reciter?.name || 'Saad Al Ghamdi'}</span>
+            <span className="truncate">
+              {effectiveAudioMode !== 'arabic' && currentTranslation
+                ? currentTranslation.reciterName || currentTranslation.translator
+                : reciter?.name || 'Saad Al Ghamdi'}
+            </span>
           </p>
+
+          {/* Compact Multi-Language Audio Mode Pill */}
+          {effectiveAudioMode !== 'arabic' && currentTranslation && (
+            <button
+              type="button"
+              data-options-trigger="true"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              title="Change audio mode or translation language"
+              className="mt-2 self-start inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide bg-white/75 hover:bg-white border border-[#141414]/[0.1] text-[#141414]/80 transition-colors"
+            >
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{ backgroundColor: 'var(--accent-color)' }}
+              />
+              <span className="font-mono uppercase text-[10px]">
+                {currentTranslation.languageCode}
+              </span>
+              <span className="text-[#141414]/35">•</span>
+              <span>
+                {effectiveAudioMode === 'bilingual'
+                  ? `Arabic + ${currentTranslation.languageName}`
+                  : `${currentTranslation.languageName} Only`}
+              </span>
+            </button>
+          )}
 
           {/* Subtle status / error feedback */}
           {(error || notice) && (
@@ -371,6 +415,7 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
 
               {/* Three-Dot (⋮) Options Menu Button */}
               <button
+                ref={optionsTriggerRef}
                 type="button"
                 data-options-trigger="true"
                 onClick={() => setMenuOpen((prev) => !prev)}
@@ -390,9 +435,17 @@ export const AudioPlayerCard: React.FC<AudioPlayerCardProps> = ({
               <OptionsPopover
                 isOpen={menuOpen}
                 onClose={() => setMenuOpen(false)}
+                anchorRef={optionsTriggerRef}
                 reciters={reciters}
                 selectedReciterId={reciter?.id || ''}
                 onSelectReciter={onSelectReciter}
+                translations={translations}
+                audioMode={audioMode}
+                effectiveAudioMode={effectiveAudioMode}
+                selectedLanguage={selectedLanguage}
+                currentTranslation={currentTranslation}
+                onSelectAudioMode={onSelectAudioMode}
+                onSelectTranslationLanguage={onSelectTranslationLanguage}
                 accentColor={accentColor}
                 onSelectAccentColor={onSelectAccentColor}
                 canPopOutMiniPlayer={canPopOutMiniPlayer}

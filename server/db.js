@@ -57,6 +57,7 @@ const DEFAULT_DB = {
   coverImageUrl: null,
   customCdnReciters: [],
   customReciters: [],
+  customTranslations: [],
 };
 
 // Serialize all database mutations so concurrent track uploads never race
@@ -85,6 +86,7 @@ async function readDbRaw() {
       coverImageUrl: typeof parsed.coverImageUrl === 'string' ? parsed.coverImageUrl : null,
       customCdnReciters: Array.isArray(parsed.customCdnReciters) ? parsed.customCdnReciters : [],
       customReciters: Array.isArray(parsed.customReciters) ? parsed.customReciters : [],
+      customTranslations: Array.isArray(parsed.customTranslations) ? parsed.customTranslations : [],
     };
   } catch (err) {
     if (err.code === 'ENOENT') {
@@ -234,6 +236,7 @@ async function getPublicRecitersData() {
     defaultReciterId: db.defaultReciterId,
     coverImageUrl: db.coverImageUrl || null,
     reciters: [...BUILT_IN_RECITERS, ...db.customCdnReciters, ...custom],
+    customTranslations: db.customTranslations || [],
   };
 }
 

@@ -8,12 +8,14 @@ import {
   Repeat,
   Loader2,
 } from 'lucide-react';
-import { Reciter, RepeatMode, Surah } from '../types';
+import { AudioMode, Reciter, RepeatMode, Surah, TranslationEdition } from '../types';
 import { formatTime, padSurah2 } from '../utils/formatTime';
 
 interface FloatingMiniPlayerProps {
   surah: Surah;
   reciter: Reciter | null;
+  effectiveAudioMode?: AudioMode;
+  currentTranslation?: TranslationEdition | null;
   coverImageUrl?: string | null;
   isPlaying: boolean;
   isBuffering: boolean;
@@ -32,6 +34,8 @@ interface FloatingMiniPlayerProps {
 export const FloatingMiniPlayer: React.FC<FloatingMiniPlayerProps> = ({
   surah,
   reciter,
+  effectiveAudioMode = 'arabic',
+  currentTranslation = null,
   coverImageUrl,
   isPlaying,
   isBuffering,
@@ -82,8 +86,11 @@ export const FloatingMiniPlayer: React.FC<FloatingMiniPlayerProps> = ({
         />
 
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-medium tracking-[0.06em] text-[#141414]/55">
+          <p className="text-[11px] font-medium tracking-[0.06em] text-[#141414]/55 truncate">
             Surah {padSurah2(surah.number)} · {surah.revelationType}
+            {effectiveAudioMode !== 'arabic' && currentTranslation
+              ? ` · ${currentTranslation.languageCode.toUpperCase()} ${effectiveAudioMode === 'bilingual' ? 'Arabic+Trans' : 'Translation'}`
+              : ''}
           </p>
           <h2 className="text-lg font-extrabold uppercase tracking-tight leading-tight truncate">
             {surah.nameEn}
@@ -91,7 +98,11 @@ export const FloatingMiniPlayer: React.FC<FloatingMiniPlayerProps> = ({
           <p className="text-xs text-[#141414]/70 truncate flex items-center gap-1.5 mt-0.5">
             <span className="font-arabic text-sm leading-none">{surah.nameAr}</span>
             <span className="text-[#141414]/35">•</span>
-            <span className="truncate">{reciter?.name || 'Saad Al Ghamdi'}</span>
+            <span className="truncate">
+              {effectiveAudioMode !== 'arabic' && currentTranslation
+                ? currentTranslation.reciterName || currentTranslation.translator
+                : reciter?.name || 'Saad Al Ghamdi'}
+            </span>
           </p>
         </div>
 

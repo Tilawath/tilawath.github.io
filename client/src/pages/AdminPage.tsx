@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Download, LogOut, RefreshCw, RotateCcw } from 'lucide-react';
 import { useAccentColor } from '../hooks/useAccentColor';
-import { Reciter } from '../types';
+import { Reciter, TranslationEdition } from '../types';
+import { mergeTranslationEditions } from '../utils/audioUrl';
 import {
   adminVerify,
   fetchAdminReciters,
@@ -18,6 +19,7 @@ import {
 import { AdminLogin } from '../components/admin/AdminLogin';
 import { CoverImageManager } from '../components/admin/CoverImageManager';
 import { ReciterManager } from '../components/admin/ReciterManager';
+import { TranslationManager } from '../components/admin/TranslationManager';
 
 export const AdminPage: React.FC = () => {
   useAccentColor();
@@ -29,6 +31,9 @@ export const AdminPage: React.FC = () => {
   const [hasOverrides, setHasOverrides] = useState<boolean>(false);
 
   const [reciters, setReciters] = useState<Reciter[]>([]);
+  const [translations, setTranslations] = useState<TranslationEdition[]>(() =>
+    mergeTranslationEditions()
+  );
   const [defaultReciterId, setDefaultReciterId] = useState<string>('saad-al-ghamdi');
   const [coverImageUrl, setCoverImageUrl] = useState<string | null>(null);
   const [loadingData, setLoadingData] = useState<boolean>(false);
@@ -43,6 +48,7 @@ export const AdminPage: React.FC = () => {
       setStaticHostMode(staticFlag);
       setHasOverrides(staticFlag && hasLocalStaticOverrides());
       setReciters(data.reciters);
+      setTranslations(mergeTranslationEditions(data.customTranslations));
       setDefaultReciterId(data.defaultReciterId);
       setCoverImageUrl(data.coverImageUrl || null);
     } catch (err) {
@@ -178,7 +184,7 @@ export const AdminPage: React.FC = () => {
           <div className="rounded-2xl bg-white/75 border border-[#141414]/[0.1] px-4 sm:px-5 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="text-xs text-[#141414]/75">
               <span className="font-semibold text-[#141414]">Static Hosting Mode (GitHub Pages):</span>{' '}
-              Changes save in this browser right away. To publish your updated cover, CDN reciters, or default reciter for all visitors, export{' '}
+              Changes save in this browser right away. To publish your updated cover, CDN reciters, translation sources, or default reciter for all visitors, export{' '}
               <code className="font-mono bg-[#141414]/[0.05] px-1 py-0.5 rounded">site-config.json</code> and commit it to{' '}
               <code className="font-mono bg-[#141414]/[0.05] px-1 py-0.5 rounded">client/public/site-config.json</code>.
             </div>
@@ -219,6 +225,12 @@ export const AdminPage: React.FC = () => {
           token={token}
           reciters={reciters}
           defaultReciterId={defaultReciterId}
+          onRefresh={() => loadReciters(token)}
+        />
+
+        <TranslationManager
+          token={token}
+          translations={translations}
           onRefresh={() => loadReciters(token)}
         />
       </div>

@@ -1,5 +1,7 @@
 export type RevelationType = 'Makki' | 'Madani';
 
+export type AudioMode = 'arabic' | 'bilingual' | 'translation';
+
 export interface Surah {
   number: number;
   nameEn: string;
@@ -24,10 +26,27 @@ export interface Reciter {
   updatedAt?: string;
 }
 
+export interface TranslationEdition {
+  id: string;
+  languageCode: string;
+  languageName: string;
+  nativeName: string;
+  mode: 'bilingual' | 'translation';
+  translator: string;
+  reciterName?: string;
+  baseUrl: string;
+  urlPattern?: string;
+  surahFiles?: string[];
+  isBuiltIn?: boolean;
+  isCustom?: boolean;
+  createdAt?: string;
+}
+
 export interface RecitersResponse {
   defaultReciterId: string;
   coverImageUrl?: string | null;
   reciters: Reciter[];
+  customTranslations?: TranslationEdition[];
 }
 
 export type RepeatMode = 'off' | '1x' | '2x' | 'infinity';

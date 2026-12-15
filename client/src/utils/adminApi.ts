@@ -1,9 +1,11 @@
-import { Reciter, RecitersResponse } from '../types';
+import { Reciter, RecitersResponse, TranslationEdition } from '../types';
 import {
   getStaticRecitersResponse,
   isStaticMode,
   staticAddCdnReciter,
+  staticAddTranslation,
   staticDeleteCdnReciter,
+  staticDeleteTranslation,
   staticLogin,
   staticResetCoverImage,
   staticSetDefaultReciter,
@@ -137,6 +139,44 @@ export async function deleteCdnReciter(
     return staticDeleteCdnReciter(reciterId);
   }
   const res = await fetch(`/api/admin/cdn-reciters/${encodeURIComponent(reciterId)}`, {
+    method: 'DELETE',
+    headers: authHeaders(token, false),
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function addTranslationSource(
+  token: string,
+  payload: {
+    languageCode: string;
+    languageName: string;
+    nativeName?: string;
+    mode: 'bilingual' | 'translation';
+    translator: string;
+    reciterName?: string;
+    baseUrl: string;
+    urlPattern?: string;
+  }
+): Promise<{ translation: TranslationEdition }> {
+  if (await isStaticMode()) {
+    return staticAddTranslation(payload);
+  }
+  const res = await fetch('/api/admin/translations', {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function deleteTranslationSource(
+  token: string,
+  translationId: string
+): Promise<{ removedId: string }> {
+  if (await isStaticMode()) {
+    return staticDeleteTranslation(translationId);
+  }
+  const res = await fetch(`/api/admin/translations/${encodeURIComponent(translationId)}`, {
     method: 'DELETE',
     headers: authHeaders(token, false),
   });

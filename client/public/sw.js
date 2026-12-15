@@ -1,4 +1,4 @@
-const CACHE_NAME = 'al-mushaf-shell-v3';
+const CACHE_NAME = 'al-mushaf-shell-v4';
 
 const PRECACHE_ASSETS = [
   './',

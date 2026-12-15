@@ -727,4 +727,155 @@ router.delete('/cover-image', requireAdmin, async (_req, res, next) => {
   }
 });
 
+function normalizeTranslationSource(rawUrl, rawPattern) {
+  let clean = String(rawUrl || '').trim();
+  let pattern = String(rawPattern || '').trim();
+
+  if (!pattern) {
+    const templateMatch = clean.match(/\/([^/]*\{surah3?\}[^/]*\.mp3)$/i);
+    if (templateMatch) {
+      pattern = templateMatch[1];
+      clean = clean.slice(0, -templateMatch[0].length);
+    } else if (/\/\{001-114\}\.mp3$/i.test(clean)) {
+      pattern = '{surah3}.mp3';
+      clean = clean.replace(/\/\{001-114\}\.mp3$/i, '');
+    } else if (/\/\d{3}\.mp3$/i.test(clean)) {
+      pattern = '{surah3}.mp3';
+      clean = clean.replace(/\/\d{3}\.mp3$/i, '');
+    } else if (/\/\d{1,2}\.mp3$/i.test(clean)) {
+      pattern = '{surah}.mp3';
+      clean = clean.replace(/\/\d{1,2}\.mp3$/i, '');
+    } else {
+      pattern = '{surah3}.mp3';
+    }
+  } else {
+    clean = clean.replace(/\/([^/]*\{surah3?\}[^/]*\.mp3)$/i, '');
+    clean = clean.replace(/\/\{001-114\}\.mp3$/i, '');
+    clean = clean.replace(/\/\d{1,3}\.mp3$/i, '');
+  }
+
+  clean = clean.replace(/\/+$/, '');
+
+  let parsed;
+  try {
+    parsed = new URL(clean);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return null;
+  }
+  if (!/\{surah3?\}/.test(pattern)) {
+    return null;
+  }
+  return { baseUrl: clean, urlPattern: pattern };
+}
+
+/**
+ * Add a custom multi-language translation audio source.
+ */
+router.post('/translations', requireAdmin, async (req, res, next) => {
+  try {
+    const languageCode = String(req.body?.languageCode || '')
+      .trim()
+      .toLowerCase();
+    const languageName = String(req.body?.languageName || '').trim();
+    const nativeName = String(req.body?.nativeName || '').trim() || languageName;
+    const mode = req.body?.mode === 'translation' ? 'translation' : 'bilingual';
+    const translator = String(req.body?.translator || '').trim();
+    const reciterName = String(req.body?.reciterName || '').trim();
+    const normalized = normalizeTranslationSource(req.body?.baseUrl, req.body?.urlPattern);
+
+    if (!/^[a-z]{2,8}$/.test(languageCode)) {
+      return res.status(400).json({
+        error: 'Language code must be 2–8 lowercase letters (e.g. ml, fr, id, tr).',
+      });
+    }
+    if (!languageName) {
+      return res.status(400).json({ error: 'Language name is required.' });
+    }
+    if (!translator) {
+      return res.status(400).json({ error: 'Translator or source label is required.' });
+    }
+    if (!normalized) {
+      return res.status(400).json({
+        error:
+          'Please enter a valid http:// or https:// base URL and filename pattern containing {surah3} or {surah}.',
+      });
+    }
+
+    const result = await withDbLock(async () => {
+      const db = await readDbRaw();
+      const dup = db.customTranslations.find(
+        (t) =>
+          t.languageCode === languageCode &&
+          t.mode === mode &&
+          t.baseUrl.toLowerCase() === normalized.baseUrl.toLowerCase()
+      );
+      if (dup) {
+        return {
+          conflict: `A ${mode} translation source already exists for "${dup.languageName}" (${dup.baseUrl}).`,
+        };
+      }
+
+      let id = `tr-${languageCode}-${slugifyId(translator)}`;
+      while (db.customTranslations.some((t) => t.id === id)) {
+        id = `tr-${languageCode}-${Math.floor(1000 + Math.random() * 9000)}`;
+      }
+
+      const now = new Date().toISOString();
+      const translation = {
+        id,
+        languageCode,
+        languageName,
+        nativeName,
+        mode,
+        translator,
+        reciterName,
+        baseUrl: normalized.baseUrl,
+        urlPattern: normalized.urlPattern,
+        isCustom: true,
+        createdAt: now,
+      };
+
+      db.customTranslations.push(translation);
+      await writeDbRaw(db);
+      return { translation };
+    });
+
+    if (result.conflict) {
+      return res.status(409).json({ error: result.conflict });
+    }
+
+    return res.status(201).json(result);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * Remove a custom-added translation audio source.
+ */
+router.delete('/translations/:id', requireAdmin, async (req, res, next) => {
+  try {
+    const removedId = await withDbLock(async () => {
+      const db = await readDbRaw();
+      const idx = db.customTranslations.findIndex((t) => t.id === req.params.id);
+      if (idx === -1) return null;
+
+      const [removed] = db.customTranslations.splice(idx, 1);
+      await writeDbRaw(db);
+      return removed.id;
+    });
+
+    if (!removedId) {
+      return res.status(404).json({ error: 'Custom translation source not found.' });
+    }
+
+    return res.json({ removedId });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 module.exports = router;

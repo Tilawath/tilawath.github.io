@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
+import { ALL_SURAHS } from '../data/cdnReciters';
 import { SURAHS } from '../data/surahs';
 import { Reciter } from '../types';
 import { normalizeSearchText, padSurah2 } from '../utils/formatTime';
@@ -8,6 +9,7 @@ interface SurahListBoxProps {
   currentSurahNumber: number;
   isPlaying: boolean;
   reciter: Reciter | null;
+  isTranslationMode?: boolean;
   onSelectSurah: (surahNumber: number) => void;
 }
 
@@ -15,6 +17,7 @@ export const SurahListBox: React.FC<SurahListBoxProps> = ({
   currentSurahNumber,
   isPlaying,
   reciter,
+  isTranslationMode = false,
   onSelectSurah,
 }) => {
   const [query, setQuery] = useState('');
@@ -47,8 +50,9 @@ export const SurahListBox: React.FC<SurahListBoxProps> = ({
   }, [currentSurahNumber]);
 
   const availableSet = useMemo(() => {
+    if (isTranslationMode) return new Set(ALL_SURAHS);
     return new Set(reciter?.availableSurahs || []);
-  }, [reciter]);
+  }, [isTranslationMode, reciter]);
 
   return (
     <section
@@ -106,8 +110,11 @@ export const SurahListBox: React.FC<SurahListBoxProps> = ({
         ) : (
           filteredSurahs.map((surah) => {
             const isActive = surah.number === currentSurahNumber;
-            const isAvailable =
-              !reciter || availableSet.size === 0 ? false : availableSet.has(surah.number);
+            const isAvailable = isTranslationMode
+              ? true
+              : !reciter || availableSet.size === 0
+                ? false
+                : availableSet.has(surah.number);
 
             return (
               <button

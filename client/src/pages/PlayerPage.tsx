@@ -15,7 +15,7 @@ import { FloatingMiniPlayer } from '../components/FloatingMiniPlayer';
 
 export const PlayerPage: React.FC = () => {
   const { accentColor, setAccentColor } = useAccentColor();
-  const { reciters, defaultReciterId, coverImageUrl } = useReciters();
+  const { reciters, translations, defaultReciterId, coverImageUrl } = useReciters();
   const {
     isSupported: canPopOutMiniPlayer,
     isOpen: isMiniPlayerOpen,
@@ -26,6 +26,10 @@ export const PlayerPage: React.FC = () => {
 
   const {
     currentReciter,
+    audioMode,
+    effectiveAudioMode,
+    selectedLanguage,
+    currentTranslation,
     currentSurahNumber,
     isPlaying,
     isBuffering,
@@ -39,12 +43,14 @@ export const PlayerPage: React.FC = () => {
     seekTo,
     selectSurah,
     selectReciter,
+    selectAudioMode,
+    selectTranslationLanguage,
     playNextSurah,
     playPreviousSurah,
     toggleShuffle,
     cycleRepeatMode,
     clearNotice,
-  } = useQuranAudio({ reciters, defaultReciterId, coverImageUrl });
+  } = useQuranAudio({ reciters, translations, defaultReciterId, coverImageUrl });
 
   const currentSurah = getSurahByNumber(currentSurahNumber);
   const [shareCopied, setShareCopied] = useState(false);
@@ -73,17 +79,27 @@ export const PlayerPage: React.FC = () => {
     shareUrlObj.search = '';
     shareUrlObj.hash = '';
     shareUrlObj.searchParams.set('surah', String(currentSurah.number));
-    if (currentReciter && currentReciter.id !== defaultReciterId) {
+    if (effectiveAudioMode !== 'arabic' && currentTranslation) {
+      shareUrlObj.searchParams.set('lang', currentTranslation.languageCode);
+      if (effectiveAudioMode === 'translation') {
+        shareUrlObj.searchParams.set('mode', 'translation');
+      }
+    } else if (currentReciter && currentReciter.id !== defaultReciterId) {
       shareUrlObj.searchParams.set('reciter', currentReciter.id);
     }
     const shareUrl = shareUrlObj.toString();
 
     const reciterLabel = currentReciter?.name || 'Saad Al Ghamdi';
+    const shareText =
+      effectiveAudioMode !== 'arabic' && currentTranslation
+        ? `Listen to Surah ${currentSurah.nameEn} (${currentSurah.nameAr}) in ${currentTranslation.languageName}`
+        : `Listen to Surah ${currentSurah.nameEn} (${currentSurah.nameAr}) recited by ${reciterLabel}`;
+
     if (typeof navigator.share === 'function') {
       try {
         await navigator.share({
           title: `Surah ${currentSurah.nameEn} — Al-Mushaf`,
-          text: `Listen to Surah ${currentSurah.nameEn} (${currentSurah.nameAr}) recited by ${reciterLabel}`,
+          text: shareText,
           url: shareUrl,
         });
         return;
@@ -168,6 +184,11 @@ export const PlayerPage: React.FC = () => {
               surah={currentSurah}
               reciter={currentReciter}
               reciters={reciters}
+              translations={translations}
+              audioMode={audioMode}
+              effectiveAudioMode={effectiveAudioMode}
+              selectedLanguage={selectedLanguage}
+              currentTranslation={currentTranslation}
               isPlaying={isPlaying}
               isBuffering={isBuffering}
               currentTime={currentTime}
@@ -188,6 +209,8 @@ export const PlayerPage: React.FC = () => {
               onToggleShuffle={toggleShuffle}
               onCycleRepeat={cycleRepeatMode}
               onSelectReciter={selectReciter}
+              onSelectAudioMode={selectAudioMode}
+              onSelectTranslationLanguage={selectTranslationLanguage}
               onSelectAccentColor={setAccentColor}
               onDismissNotice={clearNotice}
               onToggleMiniPlayer={toggleMiniPlayer}
@@ -199,6 +222,7 @@ export const PlayerPage: React.FC = () => {
               currentSurahNumber={currentSurahNumber}
               isPlaying={isPlaying}
               reciter={currentReciter}
+              isTranslationMode={effectiveAudioMode !== 'arabic'}
               onSelectSurah={(num) => selectSurah(num, true)}
             />
           </div>
@@ -239,6 +263,8 @@ export const PlayerPage: React.FC = () => {
           <FloatingMiniPlayer
             surah={currentSurah}
             reciter={currentReciter}
+            effectiveAudioMode={effectiveAudioMode}
+            currentTranslation={currentTranslation}
             coverImageUrl={coverImageUrl}
             isPlaying={isPlaying}
             isBuffering={isBuffering}

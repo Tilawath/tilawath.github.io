@@ -1,11 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Reciter, RepeatMode } from '../types';
-import { buildSurahAudioUrl } from '../utils/audioUrl';
+import { ALL_SURAHS } from '../data/cdnReciters';
 import { getSurahByNumber } from '../data/surahs';
-import { RECITER_STORAGE_KEY, SURAH_STORAGE_KEY } from '../data/themeSwatches';
+import {
+  AUDIO_MODE_STORAGE_KEY,
+  RECITER_STORAGE_KEY,
+  SURAH_STORAGE_KEY,
+  TRANSLATION_LANG_STORAGE_KEY,
+} from '../data/themeSwatches';
+import { AudioMode, Reciter, RepeatMode, TranslationEdition } from '../types';
+import {
+  buildSurahAudioUrl,
+  buildTranslationAudioUrl,
+  resolveTranslationSelection,
+} from '../utils/audioUrl';
 
+// Touch unused import lint prevention not needed; remove unused ACCENT_STORAGE_KEY below
 interface UseQuranAudioOptions {
   reciters: Reciter[];
+  translations: TranslationEdition[];
   defaultReciterId: string;
   coverImageUrl?: string | null;
 }
@@ -30,8 +42,23 @@ function slugifyName(value: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
+function parseInitialAudioMode(rawMode: string | null, rawLang: string | null): AudioMode {
+  if (rawMode === 'arabic' || rawMode === 'bilingual' || rawMode === 'translation') {
+    return rawMode;
+  }
+  if (rawLang) {
+    return 'bilingual';
+  }
+  const saved = localStorage.getItem(AUDIO_MODE_STORAGE_KEY);
+  if (saved === 'arabic' || saved === 'bilingual' || saved === 'translation') {
+    return saved;
+  }
+  return 'arabic';
+}
+
 export function useQuranAudio({
   reciters,
+  translations,
   defaultReciterId,
   coverImageUrl,
 }: UseQuranAudioOptions) {
@@ -40,7 +67,13 @@ export function useQuranAudio({
   const remainingRepeatsRef = useRef(0);
   const shuffleHistoryRef = useRef<number[]>([]);
 
-  const initialQueryRef = useRef<{ surah: number | null; reciter: string | null } | null>(null);
+  const initialQueryRef = useRef<{
+    surah: number | null;
+    reciter: string | null;
+    lang: string | null;
+    mode: string | null;
+  } | null>(null);
+
   if (initialQueryRef.current === null) {
     const params = getInitialQueryParams();
     const rawSurah = params.get('surah');
@@ -51,13 +84,27 @@ export function useQuranAudio({
           ? parsedSurah
           : null,
       reciter: params.get('reciter')?.trim() || null,
+      lang: params.get('lang')?.trim().toLowerCase() || null,
+      mode: params.get('mode')?.trim().toLowerCase() || null,
     };
   }
+
   const pendingUrlReciterRef = useRef<string | null>(initialQueryRef.current.reciter);
-  const hasMountedSurahSyncRef = useRef(false);
+  const hasMountedUrlSyncRef = useRef(false);
 
   const [selectedReciterId, setSelectedReciterId] = useState<string>(() => {
     return localStorage.getItem(RECITER_STORAGE_KEY) || '';
+  });
+
+  const [audioMode, setAudioMode] = useState<AudioMode>(() =>
+    parseInitialAudioMode(initialQueryRef.current?.mode || null, initialQueryRef.current?.lang || null)
+  );
+
+  const [selectedLanguage, setSelectedLanguage] = useState<string>(() => {
+    if (initialQueryRef.current?.lang) {
+      return initialQueryRef.current.lang;
+    }
+    return localStorage.getItem(TRANSLATION_LANG_STORAGE_KEY) || 'en';
   });
 
   const [currentSurahNumber, setCurrentSurahNumber] = useState<number>(() => {
@@ -95,7 +142,7 @@ export function useQuranAudio({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Resolve active reciter cleanly
+  // Resolve active Arabic reciter cleanly
   const currentReciter = useMemo<Reciter | null>(() => {
     if (reciters.length === 0) return null;
     if (selectedReciterId) {
@@ -106,32 +153,75 @@ export function useQuranAudio({
     return fallbackDefault || reciters[0];
   }, [reciters, selectedReciterId, defaultReciterId]);
 
-  const audioUrl = useMemo(() => {
-    return buildSurahAudioUrl(currentReciter, currentSurahNumber);
-  }, [currentReciter, currentSurahNumber]);
+  // Resolve active translation edition + effective mode
+  const translationSelection = useMemo(
+    () => resolveTranslationSelection(translations, selectedLanguage, audioMode),
+    [translations, selectedLanguage, audioMode]
+  );
 
-  // Persist selected Surah and update URL cleanly without reloading
+  const effectiveAudioMode = translationSelection.effectiveMode;
+  const currentTranslation = translationSelection.edition;
+
+  const activeAvailableSurahs = useMemo(() => {
+    if (currentTranslation) return ALL_SURAHS;
+    return currentReciter?.availableSurahs || ALL_SURAHS;
+  }, [currentTranslation, currentReciter]);
+
+  const audioUrl = useMemo(() => {
+    if (currentTranslation) {
+      return buildTranslationAudioUrl(currentTranslation, currentSurahNumber);
+    }
+    return buildSurahAudioUrl(currentReciter, currentSurahNumber);
+  }, [currentTranslation, currentReciter, currentSurahNumber]);
+
+  // Persist selections & keep URL query clean without reloading
   useEffect(() => {
     localStorage.setItem(SURAH_STORAGE_KEY, String(currentSurahNumber));
+    localStorage.setItem(AUDIO_MODE_STORAGE_KEY, audioMode);
+    localStorage.setItem(TRANSLATION_LANG_STORAGE_KEY, selectedLanguage);
 
     if (typeof window === 'undefined') return;
-    if (!hasMountedSurahSyncRef.current) {
-      hasMountedSurahSyncRef.current = true;
-      // Preserve clean bare URL on initial visit unless ?surah= was provided
-      if (!initialQueryRef.current?.surah) return;
+    const hadInitialParams = Boolean(
+      initialQueryRef.current?.surah ||
+        initialQueryRef.current?.lang ||
+        initialQueryRef.current?.mode
+    );
+    if (!hasMountedUrlSyncRef.current) {
+      hasMountedUrlSyncRef.current = true;
+      if (!hadInitialParams) return;
     }
 
     const url = new URL(window.location.href);
     url.searchParams.set('surah', String(currentSurahNumber));
+
+    if (effectiveAudioMode !== 'arabic' && currentTranslation) {
+      url.searchParams.set('lang', currentTranslation.languageCode);
+      if (effectiveAudioMode === 'translation') {
+        url.searchParams.set('mode', 'translation');
+      } else {
+        url.searchParams.delete('mode');
+      }
+    } else {
+      url.searchParams.delete('lang');
+      url.searchParams.delete('mode');
+    }
+
     if (selectedReciterId && selectedReciterId !== defaultReciterId) {
       url.searchParams.set('reciter', selectedReciterId);
     } else if (!initialQueryRef.current?.reciter) {
       url.searchParams.delete('reciter');
     }
     window.history.replaceState(null, '', url.toString());
-  }, [currentSurahNumber, selectedReciterId, defaultReciterId]);
+  }, [
+    currentSurahNumber,
+    audioMode,
+    effectiveAudioMode,
+    currentTranslation,
+    selectedLanguage,
+    selectedReciterId,
+    defaultReciterId,
+  ]);
 
-  // Reset repeat count helper
   const resetRemainingRepeats = useCallback((mode: RepeatMode) => {
     if (mode === '1x') remainingRepeatsRef.current = 1;
     else if (mode === '2x') remainingRepeatsRef.current = 2;
@@ -154,7 +244,7 @@ export function useQuranAudio({
   const selectSurah = useCallback(
     (surahNumber: number, autoPlay = true) => {
       if (surahNumber < 1 || surahNumber > 114) return;
-      if (currentReciter && !currentReciter.availableSurahs.includes(surahNumber)) {
+      if (!currentTranslation && currentReciter && !currentReciter.availableSurahs.includes(surahNumber)) {
         setNotice(`Surah ${String(surahNumber).padStart(2, '0')} is not uploaded for ${currentReciter.name} yet.`);
         return;
       }
@@ -184,7 +274,7 @@ export function useQuranAudio({
       setDuration(0);
       setCurrentSurahNumber(surahNumber);
     },
-    [currentReciter, currentSurahNumber, repeatMode, resetRemainingRepeats, shuffle]
+    [currentTranslation, currentReciter, currentSurahNumber, repeatMode, resetRemainingRepeats, shuffle]
   );
 
   const selectReciter = useCallback(
@@ -197,6 +287,11 @@ export function useQuranAudio({
       setNotice(null);
       localStorage.setItem(RECITER_STORAGE_KEY, reciterId);
       setSelectedReciterId(reciterId);
+
+      // Switching reciter in Arabic mode reloads seamlessly; if currently in translation mode, switch back to Arabic recitation
+      if (audioMode !== 'arabic') {
+        setAudioMode('arabic');
+      }
 
       if (target.availableSurahs.length === 0) {
         shouldAutoPlayRef.current = false;
@@ -219,21 +314,88 @@ export function useQuranAudio({
         return;
       }
 
-      // Seamlessly reload and resume currently selected Surah
       shouldAutoPlayRef.current = wasPlaying;
       setCurrentTime(0);
       setDuration(0);
     },
-    [reciters, isPlaying, currentSurahNumber]
+    [reciters, isPlaying, currentSurahNumber, audioMode]
+  );
+
+  const selectAudioMode = useCallback(
+    (nextMode: AudioMode) => {
+      setError(null);
+      const nextResolved = resolveTranslationSelection(translations, selectedLanguage, nextMode);
+      const nextUrl = nextResolved.edition
+        ? buildTranslationAudioUrl(nextResolved.edition, currentSurahNumber)
+        : buildSurahAudioUrl(currentReciter, currentSurahNumber);
+
+      if (nextMode !== 'arabic' && nextResolved.isFallbackMode && nextResolved.edition) {
+        const availableLabel =
+          nextResolved.effectiveMode === 'bilingual'
+            ? `Arabic + ${nextResolved.edition.languageName}`
+            : `${nextResolved.edition.languageName} only`;
+        setNotice(
+          `${nextResolved.edition.languageName} plays ${availableLabel} (exact "${nextMode === 'translation' ? 'Translation' : 'Arabic + Trans.'}" stream is not available for this language).`
+        );
+      } else {
+        setNotice(null);
+      }
+
+      setAudioMode(nextMode);
+      if (nextUrl && nextUrl !== audioUrl) {
+        shouldAutoPlayRef.current = isPlaying;
+        setCurrentTime(0);
+        setDuration(0);
+      }
+    },
+    [translations, selectedLanguage, currentSurahNumber, currentReciter, audioUrl, isPlaying]
+  );
+
+  const selectTranslationLanguage = useCallback(
+    (languageCode: string) => {
+      const code = languageCode.trim().toLowerCase();
+      setError(null);
+      setSelectedLanguage(code);
+
+      const targetMode: AudioMode = audioMode === 'arabic' ? 'bilingual' : audioMode;
+      const nextResolved = resolveTranslationSelection(translations, code, targetMode);
+      if (!nextResolved.edition) {
+        setNotice(`No translation stream found for language code "${code}".`);
+        return;
+      }
+
+      if (audioMode === 'arabic') {
+        setAudioMode(targetMode);
+      }
+
+      if (nextResolved.isFallbackMode && targetMode !== 'bilingual') {
+        const availableLabel =
+          nextResolved.effectiveMode === 'bilingual'
+            ? `Arabic + ${nextResolved.edition.languageName}`
+            : `${nextResolved.edition.languageName} only`;
+        setNotice(
+          `${nextResolved.edition.languageName} plays ${availableLabel} (translation-only stream is unavailable).`
+        );
+      } else {
+        setNotice(null);
+      }
+
+      const nextUrl = buildTranslationAudioUrl(nextResolved.edition, currentSurahNumber);
+      if (nextUrl && nextUrl !== audioUrl) {
+        shouldAutoPlayRef.current = isPlaying;
+        setCurrentTime(0);
+        setDuration(0);
+      }
+    },
+    [audioMode, translations, currentSurahNumber, audioUrl, isPlaying]
   );
 
   const playNextSurah = useCallback(
     (autoPlay = true) => {
-      if (!currentReciter || currentReciter.availableSurahs.length === 0) return;
-      const available = currentReciter.availableSurahs;
+      if (activeAvailableSurahs.length === 0) return;
 
-      if (shuffle && available.length > 1) {
-        const candidates = available.filter((n) => n !== currentSurahNumber);
+      if (shuffle && activeAvailableSurahs.length > 1) {
+        const candidates = activeAvailableSurahs.filter((n) => n !== currentSurahNumber);
         const pick = candidates[Math.floor(Math.random() * candidates.length)];
         shuffleHistoryRef.current.push(currentSurahNumber);
         shouldAutoPlayRef.current = autoPlay;
@@ -245,9 +407,9 @@ export function useQuranAudio({
         return;
       }
 
-      const idx = available.indexOf(currentSurahNumber);
-      const nextIndex = idx === -1 ? 0 : (idx + 1) % available.length;
-      const nextSurah = available[nextIndex];
+      const idx = activeAvailableSurahs.indexOf(currentSurahNumber);
+      const nextIndex = idx === -1 ? 0 : (idx + 1) % activeAvailableSurahs.length;
+      const nextSurah = activeAvailableSurahs[nextIndex];
       shouldAutoPlayRef.current = autoPlay;
       resetRemainingRepeats(repeatMode);
       setCurrentTime(0);
@@ -255,17 +417,16 @@ export function useQuranAudio({
       setError(null);
       setCurrentSurahNumber(nextSurah);
     },
-    [currentReciter, currentSurahNumber, repeatMode, resetRemainingRepeats, shuffle]
+    [activeAvailableSurahs, currentSurahNumber, repeatMode, resetRemainingRepeats, shuffle]
   );
 
   const playPreviousSurah = useCallback(() => {
-    if (!currentReciter || currentReciter.availableSurahs.length === 0) return;
-    const available = currentReciter.availableSurahs;
+    if (activeAvailableSurahs.length === 0) return;
 
     if (shuffle && shuffleHistoryRef.current.length > 0) {
       while (shuffleHistoryRef.current.length > 0) {
         const prev = shuffleHistoryRef.current.pop()!;
-        if (available.includes(prev)) {
+        if (activeAvailableSurahs.includes(prev)) {
           shouldAutoPlayRef.current = true;
           resetRemainingRepeats(repeatMode);
           setCurrentTime(0);
@@ -277,16 +438,16 @@ export function useQuranAudio({
       }
     }
 
-    const idx = available.indexOf(currentSurahNumber);
-    const prevIndex = idx <= 0 ? available.length - 1 : idx - 1;
-    const prevSurah = available[prevIndex];
+    const idx = activeAvailableSurahs.indexOf(currentSurahNumber);
+    const prevIndex = idx <= 0 ? activeAvailableSurahs.length - 1 : idx - 1;
+    const prevSurah = activeAvailableSurahs[prevIndex];
     shouldAutoPlayRef.current = true;
     resetRemainingRepeats(repeatMode);
     setCurrentTime(0);
     setDuration(0);
     setError(null);
     setCurrentSurahNumber(prevSurah);
-  }, [currentReciter, currentSurahNumber, repeatMode, resetRemainingRepeats, shuffle]);
+  }, [activeAvailableSurahs, currentSurahNumber, repeatMode, resetRemainingRepeats, shuffle]);
 
   const togglePlayPause = useCallback(() => {
     const audio = audioRef.current;
@@ -311,7 +472,7 @@ export function useQuranAudio({
     setCurrentTime(clamped);
   }, []);
 
-  // Create persistent audio element & bind events
+  // Create persistent audio element
   useEffect(() => {
     const audio = new Audio();
     audio.preload = 'metadata';
@@ -324,15 +485,14 @@ export function useQuranAudio({
     };
   }, []);
 
-  // Bind reactive event listeners that need latest state via refs
   const repeatModeRef = useRef(repeatMode);
   repeatModeRef.current = repeatMode;
   const playNextRef = useRef(playNextSurah);
   playNextRef.current = playNextSurah;
   const currentSurahRef = useRef(currentSurahNumber);
   currentSurahRef.current = currentSurahNumber;
-  const currentReciterRef = useRef(currentReciter);
-  currentReciterRef.current = currentReciter;
+  const activeAvailableRef = useRef(activeAvailableSurahs);
+  activeAvailableRef.current = activeAvailableSurahs;
   const shuffleRef = useRef(shuffle);
   shuffleRef.current = shuffle;
 
@@ -369,7 +529,7 @@ export function useQuranAudio({
       setIsBuffering(false);
       setIsPlaying(false);
       if (audio.src) {
-        setError('Could not load this Surah audio file. Try switching reciters or check connection.');
+        setError('Could not load this Surah audio file. Try switching language/reciter or check connection.');
       }
     };
     const handleEnded = () => {
@@ -387,11 +547,10 @@ export function useQuranAudio({
         return;
       }
 
-      // If 1x/2x finished all repeats, reset counter for the next Surah
       if (mode === '1x') remainingRepeatsRef.current = 1;
       else if (mode === '2x') remainingRepeatsRef.current = 2;
 
-      const available = currentReciterRef.current?.availableSurahs || [];
+      const available = activeAvailableRef.current || [];
       const isLast =
         !shuffleRef.current &&
         available.length > 0 &&
@@ -463,14 +622,12 @@ export function useQuranAudio({
     }
   }, [audioUrl]);
 
-  // Keep latest callbacks in refs for Media Session hardware/notification/lock-screen controls
   const togglePlayPauseRef = useRef(togglePlayPause);
   togglePlayPauseRef.current = togglePlayPause;
   const playPrevRef = useRef(playPreviousSurah);
   playPrevRef.current = playPreviousSurah;
   const seekToRef = useRef(seekTo);
   seekToRef.current = seekTo;
-  const lastMediaPosSyncRef = useRef(0);
 
   const syncMediaPositionState = useCallback((force = false) => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
@@ -478,38 +635,41 @@ export function useQuranAudio({
     const audio = audioRef.current;
     if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
 
-    const now = performance.now();
-    if (!force && now - lastMediaPosSyncRef.current < 900) return;
-    lastMediaPosSyncRef.current = now;
+    const now = Date.now();
+    if (!force && now - lastPositionSyncRef.current < 1000) return;
+    lastPositionSyncRef.current = now;
 
     try {
       navigator.mediaSession.setPositionState({
         duration: audio.duration,
         playbackRate: audio.playbackRate || 1,
-        position: Math.min(audio.duration, Math.max(0, audio.currentTime || 0)),
+        position: Math.min(Math.max(0, audio.currentTime || 0), audio.duration),
       });
     } catch {
-      // Ignore browsers that reject setPositionState before readyState
+      // Some browsers reject setPositionState before metadata settles
     }
   }, []);
+  const lastPositionSyncRef = useRef(0);
 
-  // Update Media Session metadata (Android notification shade, iOS Lock Screen, Desktop media controls)
+  // Sync Media Session API metadata (Notification panel, Lock screen, Bluetooth)
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
     if (typeof MediaMetadata === 'undefined') return;
 
     const surah = getSurahByNumber(currentSurahNumber);
     const reciterName = currentReciter?.name || 'Saad Al Ghamdi';
-
-    const icon192 = new URL(`${import.meta.env.BASE_URL}icons/icon-192.png`, window.location.href).href;
-    const icon512 = new URL(`${import.meta.env.BASE_URL}icons/icon-512.png`, window.location.href).href;
+    const baseHref =
+      typeof window !== 'undefined'
+        ? new URL(import.meta.env.BASE_URL, window.location.origin).href
+        : './';
+    const icon192 = new URL('icons/icon-192.png', baseHref).href;
+    const icon512 = new URL('icons/icon-512.png', baseHref).href;
 
     const artwork: MediaImage[] = [
       { src: icon192, sizes: '192x192', type: 'image/png' },
       { src: icon512, sizes: '512x512', type: 'image/png' },
     ];
 
-    // If an external/hosted HTTP cover image is active, include it as well (skip large inline data URLs for OS IPC safety)
     if (coverImageUrl && !coverImageUrl.startsWith('data:')) {
       try {
         const resolved = new URL(coverImageUrl, window.location.href).href;
@@ -519,15 +679,31 @@ export function useQuranAudio({
       }
     }
 
+    const title =
+      effectiveAudioMode !== 'arabic' && currentTranslation
+        ? `Surah ${surah.nameEn} · ${currentTranslation.languageName}`
+        : `Surah ${surah.nameEn}`;
+    const artist =
+      effectiveAudioMode !== 'arabic' && currentTranslation
+        ? currentTranslation.reciterName || currentTranslation.translator
+        : reciterName;
+    const album =
+      effectiveAudioMode !== 'arabic' && currentTranslation
+        ? `Al-Mushaf · ${
+            effectiveAudioMode === 'bilingual'
+              ? `Arabic + ${currentTranslation.languageName}`
+              : `${currentTranslation.languageName} Translation`
+          }`
+        : 'Al-Mushaf — Editorial Quran Audio';
+
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: `Surah ${surah.nameEn}`,
-      artist: reciterName,
-      album: 'Al-Mushaf — Editorial Quran Audio',
+      title,
+      artist,
+      album,
       artwork,
     });
-  }, [currentSurahNumber, currentReciter, coverImageUrl]);
+  }, [currentSurahNumber, currentReciter, currentTranslation, effectiveAudioMode, coverImageUrl]);
 
-  // Sync playback state & position scrubber on lock screen / notification panel
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
     navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
@@ -540,7 +716,6 @@ export function useQuranAudio({
     }
   }, [currentTime, isPlaying, syncMediaPositionState]);
 
-  // Register Media Session action handlers
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
     const ms = navigator.mediaSession;
@@ -552,7 +727,7 @@ export function useQuranAudio({
       try {
         ms.setActionHandler(action, handler);
       } catch {
-        // Unsupported MediaSessionAction in this browser
+        // Unsupported MediaSessionAction
       }
     };
 
@@ -632,6 +807,10 @@ export function useQuranAudio({
 
   return {
     currentReciter,
+    audioMode,
+    effectiveAudioMode,
+    selectedLanguage,
+    currentTranslation,
     currentSurahNumber,
     isPlaying,
     isBuffering,
@@ -646,6 +825,8 @@ export function useQuranAudio({
     seekTo,
     selectSurah,
     selectReciter,
+    selectAudioMode,
+    selectTranslationLanguage,
     playNextSurah: () => playNextSurah(true),
     playPreviousSurah,
     toggleShuffle,

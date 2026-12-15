@@ -1,10 +1,11 @@
 import { ALL_SURAHS, BUILT_IN_CDN_RECITERS } from '../data/cdnReciters';
-import { Reciter, RecitersResponse } from '../types';
+import { Reciter, RecitersResponse, TranslationEdition } from '../types';
 
 export interface StaticSiteConfig {
   defaultReciterId: string;
   coverImageUrl: string | null;
   customCdnReciters: Reciter[];
+  customTranslations: TranslationEdition[];
 }
 
 const STATIC_OVERRIDE_KEY = 'quran_static_site_config_override';
@@ -174,6 +175,16 @@ export function staticVerify(token: string): boolean {
   }
 }
 
+function parseCustomTranslations(raw: unknown): TranslationEdition[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((t): t is TranslationEdition => Boolean(t && typeof t === 'object' && 'id' in t))
+    .map((t) => ({
+      ...t,
+      isCustom: true,
+    }));
+}
+
 async function fetchBaseSiteConfig(): Promise<StaticSiteConfig> {
   try {
     const res = await fetch(`${import.meta.env.BASE_URL}site-config.json`);
@@ -190,12 +201,14 @@ async function fetchBaseSiteConfig(): Promise<StaticSiteConfig> {
             availableSurahs: ALL_SURAHS,
           }))
         : [],
+      customTranslations: parseCustomTranslations(parsed.customTranslations),
     };
   } catch {
     return {
       defaultReciterId: 'saad-al-ghamdi',
       coverImageUrl: null,
       customCdnReciters: [],
+      customTranslations: [],
     };
   }
 }
@@ -224,6 +237,7 @@ async function readStaticConfig(): Promise<StaticSiteConfig> {
               availableSurahs: ALL_SURAHS,
             }))
           : [],
+        customTranslations: parseCustomTranslations(parsed.customTranslations),
       };
     } catch {
       // fall through to base config
@@ -247,6 +261,7 @@ export async function getStaticRecitersResponse(): Promise<RecitersResponse> {
     defaultReciterId: validDefault,
     coverImageUrl: cfg.coverImageUrl,
     reciters: allReciters,
+    customTranslations: cfg.customTranslations,
   };
 }
 
@@ -396,6 +411,122 @@ export async function staticResetCoverImage(): Promise<{ coverImageUrl: null }> 
   return { coverImageUrl: null };
 }
 
+function normalizeTranslationSource(
+  rawUrl: string,
+  rawPattern?: string
+): { baseUrl: string; urlPattern: string } | null {
+  let clean = String(rawUrl || '').trim();
+  let pattern = String(rawPattern || '').trim();
+
+  if (!pattern) {
+    const templateMatch = clean.match(/\/([^/]*\{surah3?\}[^/]*\.mp3)$/i);
+    if (templateMatch) {
+      pattern = templateMatch[1];
+      clean = clean.slice(0, -templateMatch[0].length);
+    } else if (/\/\{001-114\}\.mp3$/i.test(clean)) {
+      pattern = '{surah3}.mp3';
+      clean = clean.replace(/\/\{001-114\}\.mp3$/i, '');
+    } else if (/\/\d{3}\.mp3$/i.test(clean)) {
+      pattern = '{surah3}.mp3';
+      clean = clean.replace(/\/\d{3}\.mp3$/i, '');
+    } else if (/\/\d{1,2}\.mp3$/i.test(clean)) {
+      pattern = '{surah}.mp3';
+      clean = clean.replace(/\/\d{1,2}\.mp3$/i, '');
+    } else {
+      pattern = '{surah3}.mp3';
+    }
+  } else {
+    clean = clean.replace(/\/([^/]*\{surah3?\}[^/]*\.mp3)$/i, '');
+    clean = clean.replace(/\/\{001-114\}\.mp3$/i, '');
+    clean = clean.replace(/\/\d{1,3}\.mp3$/i, '');
+  }
+
+  clean = clean.replace(/\/+$/, '');
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+  } catch {
+    return null;
+  }
+  if (!/\{surah3?\}/.test(pattern)) return null;
+  return { baseUrl: clean, urlPattern: pattern };
+}
+
+export async function staticAddTranslation(payload: {
+  languageCode: string;
+  languageName: string;
+  nativeName?: string;
+  mode: 'bilingual' | 'translation';
+  translator: string;
+  reciterName?: string;
+  baseUrl: string;
+  urlPattern?: string;
+}): Promise<{ translation: TranslationEdition }> {
+  const languageCode = payload.languageCode.trim().toLowerCase();
+  const languageName = payload.languageName.trim();
+  const nativeName = (payload.nativeName || '').trim() || languageName;
+  const mode = payload.mode === 'translation' ? 'translation' : 'bilingual';
+  const translator = payload.translator.trim();
+  const reciterName = (payload.reciterName || '').trim();
+  const normalized = normalizeTranslationSource(payload.baseUrl, payload.urlPattern);
+
+  if (!/^[a-z]{2,8}$/.test(languageCode)) {
+    throw new Error('Language code must be 2–8 lowercase letters (e.g. ml, fr, id, tr).');
+  }
+  if (!languageName) throw new Error('Language name is required.');
+  if (!translator) throw new Error('Translator or source label is required.');
+  if (!normalized) {
+    throw new Error(
+      'Please enter a valid http:// or https:// base URL and filename pattern containing {surah3} or {surah}.'
+    );
+  }
+
+  const cfg = await readStaticConfig();
+  const dup = cfg.customTranslations.find(
+    (t) =>
+      t.languageCode === languageCode &&
+      t.mode === mode &&
+      t.baseUrl.toLowerCase() === normalized.baseUrl.toLowerCase()
+  );
+  if (dup) {
+    throw new Error(
+      `A ${mode} translation source already exists for "${dup.languageName}" (${dup.baseUrl}).`
+    );
+  }
+
+  const slug =
+    translator
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || String(Date.now());
+  const translation: TranslationEdition = {
+    id: `tr-${languageCode}-${slug}-${Math.floor(100 + Math.random() * 900)}`,
+    languageCode,
+    languageName,
+    nativeName,
+    mode,
+    translator,
+    reciterName,
+    baseUrl: normalized.baseUrl,
+    urlPattern: normalized.urlPattern,
+    isCustom: true,
+    createdAt: new Date().toISOString(),
+  };
+
+  cfg.customTranslations.push(translation);
+  saveStaticConfig(cfg);
+  return { translation };
+}
+
+export async function staticDeleteTranslation(
+  translationId: string
+): Promise<{ removedId: string }> {
+  const cfg = await readStaticConfig();
+  cfg.customTranslations = cfg.customTranslations.filter((t) => t.id !== translationId);
+  saveStaticConfig(cfg);
+  return { removedId: translationId };
+}
+
 export async function buildExportConfigJson(): Promise<string> {
   const cfg = await readStaticConfig();
   const cleanCustom = cfg.customCdnReciters.map(({ id, name, nameAr, riwayah, baseUrl }) => ({
@@ -405,11 +536,35 @@ export async function buildExportConfigJson(): Promise<string> {
     riwayah: riwayah || "Hafs 'an Asim",
     baseUrl,
   }));
+  const cleanTranslations = cfg.customTranslations.map(
+    ({
+      id,
+      languageCode,
+      languageName,
+      nativeName,
+      mode,
+      translator,
+      reciterName,
+      baseUrl,
+      urlPattern,
+    }) => ({
+      id,
+      languageCode,
+      languageName,
+      nativeName,
+      mode,
+      translator,
+      reciterName: reciterName || '',
+      baseUrl,
+      urlPattern: urlPattern || '{surah3}.mp3',
+    })
+  );
   return JSON.stringify(
     {
       defaultReciterId: cfg.defaultReciterId,
       coverImageUrl: cfg.coverImageUrl,
       customCdnReciters: cleanCustom,
+      customTranslations: cleanTranslations,
     },
     null,
     2
